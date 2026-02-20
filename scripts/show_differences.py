@@ -29,8 +29,18 @@ def build_difference_record(record: dict[str, Any]) -> dict[str, Any] | None:
     name_match = record.get("nameMatch")
     bezoek_match = record.get("bezoekAdresMatch")
     post_match = record.get("postAdresMatch")
+    comparison_status = record.get("comparisonStatus")
 
     differences: list[dict[str, Any]] = []
+    if comparison_status == "kvk_not_found":
+        differences.append(
+            {
+                "veld": "kvk_not_found",
+                "roo": record.get("rooLabel"),
+                "kvk": "Niet gevonden in KVK basisprofiel",
+            }
+        )
+
     if name_match is False:
         differences.append(
             {
@@ -106,8 +116,15 @@ def render_table(diff_records: list[dict[str, Any]]) -> str:
         for difference in record.get("verschillen", []):
             if not isinstance(difference, dict):
                 continue
-            if difference.get("veld") == "naam":
-                rows.append(base + ["naam", _to_cell(difference.get("roo")), _to_cell(difference.get("kvk"))])
+            if difference.get("veld") in {"naam", "kvk_not_found"}:
+                rows.append(
+                    base
+                    + [
+                        _to_cell(difference.get("veld")),
+                        _to_cell(difference.get("roo")),
+                        _to_cell(difference.get("kvk")),
+                    ]
+                )
             else:
                 roo_norm = _as_str_list(difference.get("rooNorm"))
                 kvk_norm = _as_str_list(difference.get("kvkNorm"))
