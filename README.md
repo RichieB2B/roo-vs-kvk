@@ -28,7 +28,7 @@ Standaard run:
 ```bash
 source .venv/bin/activate
 export KVK_API_KEY="jouw_api_key"
-python scripts/fetch_orgs_with_kvk.py
+python scripts/compare_roo_with_kvk.py
 ```
 
 Snelle test-run:
@@ -36,7 +36,7 @@ Snelle test-run:
 ```bash
 source .venv/bin/activate
 export KVK_API_KEY="jouw_api_key"
-python scripts/fetch_orgs_with_kvk.py --limit 10 --concurrency 5
+python scripts/compare_roo_with_kvk.py --limit 10 --concurrency 5
 ```
 
 Beschikbare flags:
