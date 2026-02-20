@@ -21,6 +21,7 @@ KVK_BASE_URL = "https://api.kvk.nl/api/v1"
 KVK_PATTERN = re.compile(r"^\d{8}$")
 PUNCTUATION_PATTERN = re.compile(r"[^\w\s]")
 WHITESPACE_PATTERN = re.compile(r"\s+")
+POSTCODE_SPACE_PATTERN = re.compile(r"\b(\d{4})\s+([a-z]{2})\b")
 
 
 @dataclass(slots=True)
@@ -127,12 +128,15 @@ def to_base_record(
     }
 
 
-def normalize_text(value: str | None) -> str:
+def normalize_text(value: str | None, *, remove_spaces: bool = False) -> str:
     if not value:
         return ""
     normalized = unicodedata.normalize("NFKC", value).lower().strip()
     normalized = PUNCTUATION_PATTERN.sub(" ", normalized)
-    return WHITESPACE_PATTERN.sub(" ", normalized).strip()
+    normalized = WHITESPACE_PATTERN.sub(" ", normalized).strip()
+    if remove_spaces:
+        return normalized.replace(" ", "")
+    return normalized
 
 
 def compose_address(adres: dict[str, Any]) -> str:
@@ -166,6 +170,8 @@ def normalize_address_list(addresses: list[dict[str, Any]]) -> list[str]:
             continue
         rendered = compose_address(address)
         normalized = normalize_text(rendered)
+        # Normalize Dutch postcode spacing only: "1234 ab" -> "1234ab".
+        normalized = POSTCODE_SPACE_PATTERN.sub(r"\1\2", normalized)
         if normalized:
             normalized_addresses.append(normalized)
     return normalized_addresses
@@ -318,8 +324,10 @@ async def enrich_and_compare(
                     "kvkNaam": None,
                     "kvkNaamNorm": "",
                     "kvkAdresNorm": [],
+                    "kvkAdressenRaw": [],
                     "rooNaamNorm": normalize_text(record.get("rooLabel")),
                     "rooAdresNorm": [],
+                    "rooAdressenRaw": [],
                 }
             )
             return record
@@ -362,6 +370,7 @@ async def enrich_and_compare(
     stats.compared_records += 1
 
     roo_addresses = await fetch_roo_addresses(client, organisatie_uri)
+    kvk_addresses = extract_kvk_addresses(kvk_payload)
     kvk_name = extract_kvk_name(kvk_payload)
     roo_name = record.get("rooLabel")
     roo_name_norm = normalize_text(roo_name if isinstance(roo_name, str) else None)
@@ -369,7 +378,7 @@ async def enrich_and_compare(
     name_match = bool(roo_name_norm and kvk_name_norm and roo_name_norm == kvk_name_norm)
 
     roo_addresses_norm = normalize_address_list(roo_addresses)
-    kvk_addresses_norm = normalize_address_list(extract_kvk_addresses(kvk_payload))
+    kvk_addresses_norm = normalize_address_list(kvk_addresses)
     address_match: bool | None
     if not roo_addresses_norm or not kvk_addresses_norm:
         address_match = None
@@ -403,6 +412,8 @@ async def enrich_and_compare(
             "rooNaamNorm": roo_name_norm,
             "rooAdresNorm": roo_addresses_norm,
             "kvkAdresNorm": kvk_addresses_norm,
+            "rooAdressenRaw": roo_addresses,
+            "kvkAdressenRaw": kvk_addresses,
             "nameMatch": name_match,
             "addressMatch": (
                 "unknown"

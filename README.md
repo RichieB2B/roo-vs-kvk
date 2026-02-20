@@ -67,6 +67,7 @@ JSON bevat onder andere:
 
 - ROO velden: `organisatieUri`, `rooLabel`, `rooNaamNorm`, `rooAdresNorm`
 - KVK velden: `kvkNummer`, `kvkNaam`, `kvkNaamNorm`, `kvkAdresNorm`
+- Ruwe adresdata: `rooAdressenRaw`, `kvkAdressenRaw`
 - Vergelijkresultaat: `nameMatch`, `addressMatch`, `comparisonStatus`
 
 Mogelijke `comparisonStatus` waarden:
@@ -79,3 +80,35 @@ Mogelijke `comparisonStatus` waarden:
 - `kvk_error`
 
 Het script toont daarnaast een rapport met aantallen voor o.a. KVK-ophaalresultaten en vergelijkuitkomsten.
+
+## Handige jq-queries
+
+Alle records met `comparisonStatus` ongelijk aan `match`:
+
+```bash
+jq '.[] | select(.comparisonStatus != "match")' output/organisaties_met_kvk.json
+```
+
+Aantal records met `comparisonStatus` ongelijk aan `match`:
+
+```bash
+jq '[.[] | select(.comparisonStatus != "match")] | length' output/organisaties_met_kvk.json
+```
+
+Alleen records met `name_mismatch`:
+
+```bash
+jq '.[] | select(.comparisonStatus == "name_mismatch")' output/organisaties_met_kvk.json
+```
+
+Alleen records met `address_mismatch`:
+
+```bash
+jq '.[] | select(.comparisonStatus == "address_mismatch")' output/organisaties_met_kvk.json
+```
+
+Compact overzicht: aantal records per `comparisonStatus`:
+
+```bash
+jq 'group_by(.comparisonStatus) | map({comparisonStatus: .[0].comparisonStatus, count: length})' output/organisaties_met_kvk.json
+```
