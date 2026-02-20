@@ -144,7 +144,13 @@ def compose_address(adres: dict[str, Any]) -> str:
     if isinstance(full_address, str) and full_address.strip():
         return full_address
 
+    postbus_part = None
+    postbus = adres.get("postbus")
+    if postbus:
+        postbus_part = f"postbus {postbus}"
+
     parts = [
+        postbus_part,
         adres.get("openbareRuimte"),
         adres.get("straatnaam"),
         adres.get("straatHuisnummer"),
