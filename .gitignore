@@ -18,6 +18,7 @@ env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.cursor/
 
 # Local environment files
 .env
@@ -25,4 +26,3 @@ env/
 
 # Project outputs
 output/
-

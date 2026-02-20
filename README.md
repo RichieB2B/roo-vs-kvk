@@ -1,14 +1,16 @@
-# ROO organisaties met KVK
+# ROO vs KVK vergelijking
 
-Python-script om via de ROO API alle actuele organisaties te vinden met een geldig KVK-nummer.
+Python-script dat via de ROO API actuele organisaties met een geldig KVK-nummer ophaalt, daarna het KVK Basisprofiel ophaalt en naam/adresgegevens vergelijkt.
 
-Bron OpenAPI:
+Bron OpenAPI's:
 - https://api-organisaties.overheid.nl/v1/openapi.json
+- https://developers.kvk.nl/cms/api/uploads/api_basisprofiel.yaml
 
 ## Vereisten
 
 - Python 3.11+
 - `uv`
+- KVK API key (`KVK_API_KEY`)
 
 ## Setup
 
@@ -25,6 +27,7 @@ Standaard run:
 
 ```bash
 source .venv/bin/activate
+export KVK_API_KEY="jouw_api_key"
 python scripts/fetch_orgs_with_kvk.py
 ```
 
@@ -32,6 +35,7 @@ Snelle test-run:
 
 ```bash
 source .venv/bin/activate
+export KVK_API_KEY="jouw_api_key"
 python scripts/fetch_orgs_with_kvk.py --limit 10 --concurrency 5
 ```
 
@@ -42,6 +46,16 @@ Beschikbare flags:
 - `--output-dir`: map voor outputbestanden (standaard `output`)
 - `--log-level`: `DEBUG`, `INFO`, `WARNING`, `ERROR`
 
+## Vergelijkregels
+
+- Naamvergelijking: strict-normalized exact match (`rooNaamNorm == kvkNaamNorm`)
+- Adresvergelijking: strict-normalized exact match op minimaal 1 ROO-adres vs 1 KVK-adres
+- Normalisatie:
+  - lowercase
+  - trim
+  - multiple whitespace samenvoegen
+  - leestekens verwijderen
+
 ## Output
 
 Na afloop schrijft het script:
@@ -49,4 +63,19 @@ Na afloop schrijft het script:
 - `output/organisaties_met_kvk.json`
 - `output/organisaties_met_kvk.csv`
 
-Het script toont daarnaast een kort rapport met aantallen (totaal, met/zonder KVK, fouten).
+JSON bevat onder andere:
+
+- ROO velden: `organisatieUri`, `rooLabel`, `rooNaamNorm`, `rooAdresNorm`
+- KVK velden: `kvkNummer`, `kvkNaam`, `kvkNaamNorm`, `kvkAdresNorm`
+- Vergelijkresultaat: `nameMatch`, `addressMatch`, `comparisonStatus`
+
+Mogelijke `comparisonStatus` waarden:
+
+- `match`
+- `name_mismatch`
+- `address_mismatch`
+- `missing_data`
+- `kvk_not_found`
+- `kvk_error`
+
+Het script toont daarnaast een rapport met aantallen voor o.a. KVK-ophaalresultaten en vergelijkuitkomsten.
