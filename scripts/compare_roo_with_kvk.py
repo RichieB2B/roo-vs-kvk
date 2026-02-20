@@ -22,6 +22,7 @@ KVK_PATTERN = re.compile(r"^\d{8}$")
 PUNCTUATION_PATTERN = re.compile(r"[^\w\s]")
 WHITESPACE_PATTERN = re.compile(r"\s+")
 POSTCODE_SPACE_PATTERN = re.compile(r"\b(\d{4})\s+([a-z]{2})\b")
+NL_POSTCODE_PATTERN = re.compile(r"^\d{4}\s?[a-zA-Z]{2}$")
 
 
 @dataclass(slots=True)
@@ -149,6 +150,22 @@ def compose_address(adres: dict[str, Any]) -> str:
     if postbus:
         postbus_part = f"postbus {postbus}"
 
+    land = adres.get("land")
+    if isinstance(land, str):
+        land = land.strip() or None
+    else:
+        land = None
+
+    if land is None:
+        postcode = adres.get("postcode")
+        provincie = adres.get("provincie")
+        # If we can infer a Dutch address shape, default to Nederland.
+        if (
+            isinstance(postcode, str)
+            and NL_POSTCODE_PATTERN.fullmatch(postcode.strip())
+        ) or provincie:
+            land = "Nederland"
+
     parts = [
         postbus_part,
         adres.get("openbareRuimte"),
@@ -162,8 +179,7 @@ def compose_address(adres: dict[str, Any]) -> str:
         adres.get("postcode"),
         adres.get("woonplaats"),
         adres.get("plaats"),
-        adres.get("regio"),
-        adres.get("land"),
+        land,
     ]
     joined = " ".join(str(part).strip() for part in parts if part)
     return joined.strip()
