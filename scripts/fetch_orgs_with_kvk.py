@@ -12,8 +12,7 @@ from typing import Any
 from urllib.parse import quote
 
 import httpx
-
-from http_client import RetryingHttpClient
+from retryhttp import retry
 
 BASE_URL = "https://api-organisaties.overheid.nl"
 KVK_PATTERN = re.compile(r"^\d{8}$")
@@ -66,9 +65,17 @@ def setup_logging(level: str) -> None:
     )
 
 
-async def fetch_organisations(client: RetryingHttpClient) -> list[dict[str, Any]]:
+
+@retry(max_attempt_number=5, server_error_codes=(500, 502, 503, 504))
+async def get_json_with_retry(client: httpx.AsyncClient, url: str) -> Any:
+    response = await client.get(url)
+    response.raise_for_status()
+    return response.json()
+
+
+async def fetch_organisations(client: httpx.AsyncClient) -> list[dict[str, Any]]:
     url = f"{BASE_URL}/v1/overheidsorganisaties"
-    payload = await client.get_json(url)
+    payload = await get_json_with_retry(client, url)
     if not isinstance(payload, list):
         raise ValueError("Unexpected payload for /v1/overheidsorganisaties")
     return payload
@@ -93,7 +100,7 @@ def to_output_record(ident_data: dict[str, Any], organisation_type: str | None) 
 
 
 async def fetch_identification(
-    client: RetryingHttpClient,
+    client: httpx.AsyncClient,
     semaphore: asyncio.Semaphore,
     organisation: dict[str, Any],
     stats: Stats,
@@ -106,7 +113,7 @@ async def fetch_identification(
 
     try:
         async with semaphore:
-            ident_data = await client.get_json(identification_url(uri))
+            ident_data = await get_json_with_retry(client, identification_url(uri))
     except httpx.HTTPStatusError as error:
         # 404 means no identification resource for this organisation.
         if error.response.status_code == 404:
@@ -167,8 +174,7 @@ async def run(args: argparse.Namespace) -> int:
     stats = Stats()
     semaphore = asyncio.Semaphore(max(args.concurrency, 1))
 
-    client = RetryingHttpClient()
-    try:
+    async with httpx.AsyncClient(timeout=20.0) as client:
         organisations = await fetch_organisations(client)
         if args.limit is not None:
             organisations = organisations[: max(args.limit, 0)]
@@ -186,8 +192,6 @@ async def run(args: argparse.Namespace) -> int:
         write_json(json_path, filtered)
         write_csv(csv_path, filtered)
         print_summary(stats, len(filtered), args.output_dir)
-    finally:
-        await client.aclose()
 
     return 0
 

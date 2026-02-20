@@ -5,5 +5,6 @@ description = "Fetch current Dutch government organisations with KVK numbers via
 requires-python = ">=3.11"
 dependencies = [
   "httpx",
+  "retryhttp>=1.4.0",
 ]
 
