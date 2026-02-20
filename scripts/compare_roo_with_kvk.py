@@ -133,7 +133,17 @@ def normalize_text(value: str | None, *, remove_spaces: bool = False) -> str:
     if not value:
         return ""
     normalized = unicodedata.normalize("NFKC", value).lower().strip()
+    # Normalize known city name variants before punctuation stripping.
+    normalized = (
+        normalized
+        .replace("'s-gravenhage", "den haag")
+        .replace("’s-gravenhage", "den haag")
+        .replace("'s-hertogenbosch", "den bosch")
+        .replace("’s-hertogenbosch", "den bosch")
+    )
     normalized = PUNCTUATION_PATTERN.sub(" ", normalized)
+    normalized = normalized.replace("s gravenhage", "den haag")
+    normalized = normalized.replace("s hertogenbosch", "den bosch")
     normalized = WHITESPACE_PATTERN.sub(" ", normalized).strip()
     if remove_spaces:
         return normalized.replace(" ", "")
@@ -141,10 +151,6 @@ def normalize_text(value: str | None, *, remove_spaces: bool = False) -> str:
 
 
 def compose_address(adres: dict[str, Any]) -> str:
-    full_address = adres.get("volledigAdres")
-    if isinstance(full_address, str) and full_address.strip():
-        return full_address
-
     postbus_part = None
     postbus = adres.get("postbus")
     if postbus:
@@ -165,6 +171,12 @@ def compose_address(adres: dict[str, Any]) -> str:
             and NL_POSTCODE_PATTERN.fullmatch(postcode.strip())
         ) or provincie:
             land = "Nederland"
+
+    full_address = adres.get("volledigAdres")
+    if isinstance(full_address, str) and full_address.strip():
+        if land:
+            return f"{full_address.strip()} {land}".strip()
+        return full_address.strip()
 
     parts = [
         postbus_part,
