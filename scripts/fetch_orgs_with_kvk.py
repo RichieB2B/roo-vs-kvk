@@ -183,6 +183,30 @@ def normalize_address_list(addresses: list[dict[str, Any]]) -> list[str]:
     return normalized_addresses
 
 
+def filter_addresses_by_type(
+    addresses: list[dict[str, Any]],
+    *,
+    type_key: str,
+    contains_text: str,
+) -> list[dict[str, Any]]:
+    filtered: list[dict[str, Any]] = []
+    needle = contains_text.lower()
+    for address in addresses:
+        address_type = address.get(type_key)
+        if isinstance(address_type, str) and needle in address_type.lower():
+            filtered.append(address)
+    return filtered
+
+
+def compare_address_sets(
+    roo_norm: list[str],
+    kvk_norm: list[str],
+) -> bool | None:
+    if not roo_norm or not kvk_norm:
+        return None
+    return any(roo_addr == kvk_addr for roo_addr in roo_norm for kvk_addr in kvk_norm)
+
+
 def extract_kvk_name(kvk_payload: dict[str, Any]) -> str | None:
     for key in ("naam", "statutaireNaam"):
         value = kvk_payload.get(key)
@@ -383,17 +407,34 @@ async def enrich_and_compare(
     kvk_name_norm = normalize_text(kvk_name)
     name_match = bool(roo_name_norm and kvk_name_norm and roo_name_norm == kvk_name_norm)
 
-    roo_addresses_norm = normalize_address_list(roo_addresses)
-    kvk_addresses_norm = normalize_address_list(kvk_addresses)
+    roo_bezoek_raw = filter_addresses_by_type(
+        roo_addresses, type_key="adresType", contains_text="bezoek"
+    )
+    roo_post_raw = filter_addresses_by_type(
+        roo_addresses, type_key="adresType", contains_text="post"
+    )
+    kvk_bezoek_raw = filter_addresses_by_type(
+        kvk_addresses, type_key="type", contains_text="bezoek"
+    )
+    kvk_correspondentie_raw = filter_addresses_by_type(
+        kvk_addresses, type_key="type", contains_text="correspondentie"
+    )
+
+    roo_bezoek_norm = normalize_address_list(roo_bezoek_raw)
+    roo_post_norm = normalize_address_list(roo_post_raw)
+    kvk_bezoek_norm = normalize_address_list(kvk_bezoek_raw)
+    kvk_correspondentie_norm = normalize_address_list(kvk_correspondentie_raw)
+
+    bezoek_match = compare_address_sets(roo_bezoek_norm, kvk_bezoek_norm)
+    post_match = compare_address_sets(roo_post_norm, kvk_correspondentie_norm)
+
     address_match: bool | None
-    if not roo_addresses_norm or not kvk_addresses_norm:
+    if bezoek_match is False or post_match is False:
+        address_match = False
+    elif bezoek_match is None or post_match is None:
         address_match = None
     else:
-        address_match = any(
-            roo_addr == kvk_addr
-            for roo_addr in roo_addresses_norm
-            for kvk_addr in kvk_addresses_norm
-        )
+        address_match = bezoek_match and post_match
 
     comparison_status = determine_comparison_status(
         name_match=name_match,
@@ -416,10 +457,20 @@ async def enrich_and_compare(
             "kvkNaam": kvk_name,
             "kvkNaamNorm": kvk_name_norm,
             "rooNaamNorm": roo_name_norm,
-            "rooAdresNorm": roo_addresses_norm,
-            "kvkAdresNorm": kvk_addresses_norm,
+            "rooAdresNorm": normalize_address_list(roo_addresses),
+            "kvkAdresNorm": normalize_address_list(kvk_addresses),
             "rooAdressenRaw": roo_addresses,
             "kvkAdressenRaw": kvk_addresses,
+            "rooBezoekAdressenRaw": roo_bezoek_raw,
+            "rooPostAdressenRaw": roo_post_raw,
+            "kvkBezoekAdressenRaw": kvk_bezoek_raw,
+            "kvkCorrespondentieAdressenRaw": kvk_correspondentie_raw,
+            "rooBezoekAdresNorm": roo_bezoek_norm,
+            "rooPostAdresNorm": roo_post_norm,
+            "kvkBezoekAdresNorm": kvk_bezoek_norm,
+            "kvkCorrespondentieAdresNorm": kvk_correspondentie_norm,
+            "bezoekAdresMatch": "unknown" if bezoek_match is None else bezoek_match,
+            "postAdresMatch": "unknown" if post_match is None else post_match,
             "nameMatch": name_match,
             "addressMatch": (
                 "unknown"
