@@ -16,13 +16,13 @@ def parse_args() -> argparse.Namespace:
         default=Path("output/organisaties_met_kvk.json"),
         help="Path to comparison JSON output.",
     )
+    parser.add_argument(
+        "--format",
+        choices=["table", "json"],
+        default="table",
+        help="Output format (default: table).",
+    )
     return parser.parse_args()
-
-
-def as_list(value: Any) -> list[str]:
-    if isinstance(value, list):
-        return [str(item) for item in value]
-    return []
 
 
 def build_difference_record(record: dict[str, Any]) -> dict[str, Any] | None:
@@ -44,6 +44,8 @@ def build_difference_record(record: dict[str, Any]) -> dict[str, Any] | None:
         differences.append(
             {
                 "veld": "bezoekadres",
+                "rooNorm": record.get("rooBezoekAdresNorm", []),
+                "kvkNorm": record.get("kvkBezoekAdresNorm", []),
                 "rooRaw": record.get("rooBezoekAdressenRaw", []),
                 "kvkRaw": record.get("kvkBezoekAdressenRaw", []),
             }
@@ -53,6 +55,8 @@ def build_difference_record(record: dict[str, Any]) -> dict[str, Any] | None:
         differences.append(
             {
                 "veld": "postadres",
+                "rooNorm": record.get("rooPostAdresNorm", []),
+                "kvkNorm": record.get("kvkCorrespondentieAdresNorm", []),
                 "rooRaw": record.get("rooPostAdressenRaw", []),
                 "kvkRaw": record.get("kvkCorrespondentieAdressenRaw", []),
             }
@@ -68,6 +72,70 @@ def build_difference_record(record: dict[str, Any]) -> dict[str, Any] | None:
         "organisatienaam": organisatie_naam,
         "verschillen": differences,
     }
+
+
+def _to_cell(value: Any) -> str:
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False)
+    if value is None:
+        return ""
+    return str(value)
+
+
+def _as_str_list(value: Any) -> list[str]:
+    if isinstance(value, list):
+        return [str(item) for item in value]
+    return []
+
+
+def _list_diff(left: list[str], right: list[str]) -> list[str]:
+    right_set = set(right)
+    return [item for item in left if item not in right_set]
+
+
+def render_table(diff_records: list[dict[str, Any]]) -> str:
+    headers = ["TOOI-URI", "KVK-nummer", "organisatienaam", "verschil", "ROO", "KVK"]
+    rows: list[list[str]] = []
+
+    for record in diff_records:
+        base = [
+            _to_cell(record.get("TOOI-URI")),
+            _to_cell(record.get("KVK-nummer")),
+            _to_cell(record.get("organisatienaam")),
+        ]
+        for difference in record.get("verschillen", []):
+            if not isinstance(difference, dict):
+                continue
+            if difference.get("veld") == "naam":
+                rows.append(base + ["naam", _to_cell(difference.get("roo")), _to_cell(difference.get("kvk"))])
+            else:
+                roo_norm = _as_str_list(difference.get("rooNorm"))
+                kvk_norm = _as_str_list(difference.get("kvkNorm"))
+                roo_only = _list_diff(roo_norm, kvk_norm)
+                kvk_only = _list_diff(kvk_norm, roo_norm)
+                rows.append(
+                    base
+                    + [
+                        _to_cell(difference.get("veld")),
+                        _to_cell(roo_only),
+                        _to_cell(kvk_only),
+                    ]
+                )
+
+    if not rows:
+        return "Geen verschillen gevonden."
+
+    widths = [
+        max(len(headers[i]), max(len(row[i]) for row in rows))
+        for i in range(len(headers))
+    ]
+    sep = "-+-".join("-" * width for width in widths)
+    header_line = " | ".join(headers[i].ljust(widths[i]) for i in range(len(headers)))
+    row_lines = [
+        " | ".join(row[i].ljust(widths[i]) for i in range(len(headers)))
+        for row in rows
+    ]
+    return "\n".join([header_line, sep, *row_lines])
 
 
 def main() -> int:
@@ -86,7 +154,10 @@ def main() -> int:
         if diff_record is not None:
             diff_records.append(diff_record)
 
-    print(json.dumps(diff_records, ensure_ascii=False, indent=2))
+    if args.format == "json":
+        print(json.dumps(diff_records, ensure_ascii=False, indent=2))
+    else:
+        print(render_table(diff_records))
     return 0
 
 
