@@ -112,3 +112,17 @@ Compact overzicht: aantal records per `comparisonStatus`:
 ```bash
 jq 'group_by(.comparisonStatus) | map({comparisonStatus: .[0].comparisonStatus, count: length})' output/organisaties_met_kvk.json
 ```
+
+## Alleen verschillen tonen (Python script)
+
+Toon alleen records met echte verschillen in naam, bezoekadres of postadres:
+
+```bash
+python scripts/show_differences.py
+```
+
+Optioneel met custom inputbestand:
+
+```bash
+python scripts/show_differences.py --input output/organisaties_met_kvk.json
+```
