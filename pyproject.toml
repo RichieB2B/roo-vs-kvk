@@ -1,0 +1,9 @@
+[project]
+name = "roo-vs-kvk"
+version = "0.1.0"
+description = "Fetch current Dutch government organisations with KVK numbers via ROO API."
+requires-python = ">=3.11"
+dependencies = [
+  "httpx",
+]
+
